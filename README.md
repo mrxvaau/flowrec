@@ -5,6 +5,19 @@
 
 ---
 
+## Screenshots
+
+### Main Menu
+<img width="933" height="476" alt="flowrec main menu" src="https://github.com/user-attachments/assets/db5a0ad2-cadd-43f4-a9ec-087ca66a9847" />
+
+### Flow Browser
+<img width="849" height="923" alt="flowrec flow browser" src="https://github.com/user-attachments/assets/0343291a-f9f7-40f3-99b6-fd9e5b04b0ca" />
+
+### Session Summary
+<img width="735" height="679" alt="flowrec session summary" src="https://github.com/user-attachments/assets/975d16b6-3f45-45c2-adca-ace1070a1ff6" />
+
+---
+
 ## Features
 
 | Component | What it does |
@@ -17,118 +30,67 @@
 | **Flow Graph** | Builds dependency DAG from shared tokens / conversation IDs |
 | **Export Engine** | Generates `curl` commands and Python `requests` snippets |
 | **Flat-file Storage** | All data in `.json` + per-flow `.md` files — no database |
+| **Interactive TUI** | Full menu-driven terminal UI powered by Rich |
 
 ---
 
 ## Installation
 
 ```bash
-git clone <repo>
+git clone https://github.com/mrxvaau/flowrec
 cd flowrec
-pip install -e .
-# or just:
-pip install mitmproxy brotli
+pip install -r requirements.txt
 ```
 
 ---
 
 ## Quick Start
 
-### 1. Start the proxy
-
 ```bash
-flowrec start --port 8080
+python run.py
 ```
 
-### 2. Configure your browser
+No arguments needed — launches the interactive TUI menu directly.
 
-Set HTTP/HTTPS proxy to `127.0.0.1:8080`.
-
-### 3. Install the MITM certificate
+### Or use CLI directly
 
 ```bash
-flowrec cert     # prints instructions
-```
-
-Then visit `http://mitm.it` in your proxied browser.
-
-### 4. Browse / use your app
-
-All API traffic is captured and analyzed in real-time.
-
-### 5. Inspect results
-
-```bash
-flowrec list                          # all flows
-flowrec list --intent LOGIN           # filter by intent
-flowrec list --method POST            # filter by method
-flowrec show <id>                     # detailed view
-flowrec graph                         # dependency graph
-flowrec tokens                        # token lifecycle
-flowrec summary                       # session.md overview
+python run.py start --port 8888
+python run.py list
+python run.py show <id>
+python run.py graph
+python run.py tokens
+python run.py summary
 ```
 
 ---
 
-## Commands
+## Setup — MITM Certificate (one time)
+
+1. Start flowrec and set browser proxy to `127.0.0.1:8888`
+2. Visit `http://mitm.it` in the proxied browser
+3. Download and install the cert for your OS
 
 ```
-flowrec start   [--port 8080] [--host 127.0.0.1] [--quiet] [--ssl-insecure]
-flowrec list    [--intent X] [--host X] [--method X] [--status 2]
-flowrec show    <id>
-flowrec graph   [--json]
-flowrec export  <id|all>  [--format curl|python|markdown|json] [-o file]
-flowrec tokens
-flowrec clear   [-y]
-flowrec summary
-flowrec cert
+Windows:  Double-click .cer → Local Machine → Trusted Root CAs
+macOS:    Keychain Access → Import → Set Trust to Always
+Linux:    sudo cp cert.pem /usr/local/share/ca-certificates/ && update-ca-certificates
 ```
 
 ---
 
-## Export Examples
+## TUI Menu Options
 
-### curl
-```bash
-flowrec export abc12345 --format curl
-```
-Output:
-```bash
-curl -X POST \
-  'https://api.example.com/login' \
-  -H 'content-type: application/json' \
-  -d '{"email":"user@test.com","password":"secret"}'
-```
-
-### Python
-```bash
-flowrec export abc12345 --format python -o login.py
-```
-
-### All flows as Markdown
-```bash
-flowrec export all -o session_flows.md
-```
-
----
-
-## Data Storage
-
-All data lives in `flowrec/data/`:
-
-```
-data/
-├── flows.json          ← index of all flows (JSON array)
-├── tokens.json         ← tracked tokens
-├── graph.json          ← computed dependency graph
-├── session.md          ← human-readable session summary
-└── flows/
-    ├── abc12345.md     ← per-flow markdown
-    ├── def67890.md
-    └── ...
-```
-
-No SQLite. No external database. Open the `.md` files in any editor.
+| Key | Action |
+|---|---|
+| `1` | Start capturing — prompts for port, shows live colorized stream |
+| `2` | Browse flows — filter by intent/method/host/status, inspect detail |
+| `3` | Flow dependency graph — ASCII DAG showing token chains |
+| `4` | Token lifecycle — all tracked tokens + refresh event detection |
+| `5` | Session summary — breakdown by intent, method, status, auth |
+| `6` | Export all flows to `.md` or `.json` |
+| `7` | Clear all data |
+| `8` | Certificate setup instructions |
 
 ---
 
@@ -143,63 +105,27 @@ No SQLite. No external database. Open the `.md` files in any editor.
 | `GRAPHQL` | Path `/graphql` + POST |
 | `PROFILE_GET` | Path `/me`, `/profile` + GET |
 | `FILE_UPLOAD` | Path `/upload` or `{file}` field |
-| `OAUTH_TOKEN` | Path `/oauth/token` |
+| `HEALTHCHECK` | Path `/ping`, `/health` |
 | `DATA_FETCH` | Fallback for GET |
 | `DATA_POST` | Fallback for POST |
 
 ---
 
-## Token Refresh Detection
+## Data Storage
 
-flowrec automatically detects this pattern:
+All data lives in `flowrec/data/` — no database required:
 
 ```
-GET /api/data        → 401 Unauthorized
-POST /auth/refresh   → 200 + new access_token    (within 10s)
-GET /api/data        → 200 OK  (retried)
+data/
+├── flows.json          ← index of all flows
+├── tokens.json         ← tracked tokens
+├── graph.json          ← computed dependency graph
+├── session.md          ← human-readable session summary
+├── export/             ← bulk exports land here
+└── flows/
+    ├── abc12345.md     ← per-flow markdown
+    └── ...
 ```
-
-View detected refresh events:
-```bash
-flowrec tokens
-```
-
----
-
-## Flow Graph
-
-```bash
-flowrec graph
-```
-
-ASCII output:
-```
-Flow Dependency Graph
-════════════════════════════════════════
-[a1b2c3d4] POST /login → LOGIN
-  └─(intent_chain)─► [e5f6g7h8] POST /api/chat → CHAT_SEND
-  └─(intent_chain)─► [i9j0k1l2] GET /api/profile → PROFILE_GET
-
-[m3n4o5p6] GET /api/data → DATA_FETCH  (isolated)
-```
-
----
-
-## Running Tests
-
-```bash
-python -m flowrec.tests.test_flows
-```
-
-All 27 tests cover:
-- Filter engine (6 cases)
-- Auth detection (6 cases)
-- Intent classifier (7 cases)
-- Login flow simulation
-- Chat flow + graph edges
-- Token refresh detection
-- Export (curl + Python)
-- Storage (save, load, clear, markdown)
 
 ---
 
@@ -207,7 +133,8 @@ All 27 tests cover:
 
 ```
 flowrec/
-├── main.py                  ← entry point
+├── run.py                   ← entry point (TUI or CLI)
+├── tui.py                   ← interactive terminal UI
 ├── proxy/
 │   └── interceptor.py       ← mitmproxy addon
 ├── core/
@@ -220,12 +147,25 @@ flowrec/
 │   └── exporter.py          ← curl + Python export
 ├── db/
 │   └── models.py            ← FlowRecord, TokenRecord, Store
-├── cli/
-│   └── commands.py          ← CLI interface
-├── tests/
-│   └── test_flows.py        ← test suite
-└── data/                    ← auto-created, all captured data
+└── cli/
+    └── commands.py          ← CLI interface
 ```
+
+---
+
+## Requirements
+
+```
+mitmproxy>=10.0.0
+brotli>=1.0.9
+rich>=13.0.0
+```
+
+---
+
+## Author
+
+**mrxvaau** — [github.com/mrxvaau](https://github.com/mrxvaau) · [mrxvaau.github.io](https://mrxvaau.github.io)
 
 ---
 
